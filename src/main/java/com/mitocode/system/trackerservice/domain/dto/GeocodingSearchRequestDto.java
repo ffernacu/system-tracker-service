@@ -1,4 +1,4 @@
-package com.mitocode.dto;
+package com.mitocode.system.trackerservice.domain.dto;
 
 /**
  * Contrato de entrada (body JSON) para la geocodificación directa por

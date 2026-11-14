@@ -1,4 +1,4 @@
-package com.mitocode;
+package com.mitocode.system.trackerservice;
 
 import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
 

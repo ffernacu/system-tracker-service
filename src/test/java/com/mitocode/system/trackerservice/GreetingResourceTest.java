@@ -1,4 +1,4 @@
-package com.mitocode;
+package com.mitocode.system.trackerservice;
 
 import io.quarkus.test.junit.QuarkusTest;
 import org.junit.jupiter.api.Test;

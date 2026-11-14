@@ -1,4 +1,4 @@
-package com.mitocode.model;
+package com.mitocode.system.trackerservice.domain.model;
 
 /**
  * Objeto de valor de dominio que representa una ubicación geocodificada:

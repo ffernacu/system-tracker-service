@@ -1,4 +1,4 @@
-package com.mitocode;
+package com.mitocode.system.trackerservice;
 
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;

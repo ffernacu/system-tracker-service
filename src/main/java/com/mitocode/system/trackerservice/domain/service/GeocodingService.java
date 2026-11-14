@@ -1,8 +1,8 @@
-package com.mitocode.service;
+package com.mitocode.system.trackerservice.domain.service;
 
 
 
-import com.mitocode.model.GeoLocation;
+import com.mitocode.system.trackerservice.domain.model.GeoLocation;
 
 import java.util.List;
 import java.util.Optional;

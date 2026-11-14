@@ -1,7 +1,7 @@
-package com.mitocode.dto;
+package com.mitocode.system.trackerservice.domain.dto;
 
 
-import com.mitocode.model.GeoLocation;
+import com.mitocode.system.trackerservice.domain.model.GeoLocation;
 
 /**
  * Contrato expuesto por la API REST de entrada para una ubicación geocodificada.
