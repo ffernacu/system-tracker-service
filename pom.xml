@@ -47,7 +47,7 @@
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-rest-client</artifactId>
         </dependency>
-        <!--serializacion y deserializacion json externo-->
+        <!--serializacion y deserializacion json http externo-->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-rest-client-jackson</artifactId>
@@ -63,12 +63,39 @@
             <version>${lombok.version}</version>
             <scope>provided</scope>
         </dependency>
+
         <!-- OpenTelemetry: genera los spans de cada peticion y propaga el header
       traceparent (W3C) hacia los servicios externos. -->
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-opentelemetry</artifactId>
         </dependency>
+
+        <!-- Hibernate ORM con Panache: persistencia relacional (JPA) con repositorios simplificados. -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-hibernate-orm-panache</artifactId>
+        </dependency>
+
+        <!-- Driver JDBC de PostgreSQL: permite a Hibernate conectarse a PostgreSQL. -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-jdbc-postgresql</artifactId>
+        </dependency>
+
+        <!-- Flyway: aplica y versiona los scripts SQL de src/main/resources/db/migration al arrancar. -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-flyway</artifactId>
+        </dependency>
+
+        <!-- Desde Flyway 10 el soporte de PostgreSQL vive en este módulo aparte:
+             sin él Flyway no reconoce el motor y falla al arrancar. -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-arc</artifactId>
