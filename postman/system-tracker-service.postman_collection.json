@@ -1,0 +1,727 @@
+{
+  "info": {
+    "_postman_id": "b7f1c2d4-8a3e-4f6b-9c1d-2e5a7b8c9d0e",
+    "name": "system-tracker-service",
+    "description": "Coleccion de pruebas locales del microservicio system-tracker-service.\n\nIncluye casos felices, validaciones y el caso de servicio externo caido (502).\n\nTodas las respuestas exitosas van envueltas en un response generico: `{data, statusCode}` y, en las consultas paginadas, ademas `currentPage`, `totalPages` y `totalElements`. Los errores mantienen su propio formato (`ErrorResponseDto`).\n\nTodas las peticiones requieren el header W3C `traceparent`. Cada request lo declara en su pestana Headers como `{{traceparent}}`, y un script de pre-request de la coleccion le asigna un valor nuevo por peticion, que se imprime en la consola de Postman para poder buscarlo en los logs del servicio.\n\nAntes de correr la coleccion, levantar el servicio con `./mvnw quarkus:dev` y ejecutar primero \"Crear evento (201)\", que guarda el id en la variable `eventId`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Genera un traceparent (W3C Trace Context) nuevo por peticion y lo deja en la",
+          "// variable {{traceparent}}, que cada request declara en su pestana Headers.",
+          "// Los requests de la carpeta Trazabilidad que prueban un header invalido envian",
+          "// su propio valor literal, asi que para ellos esta variable no se usa.",
+          "const hex = function (largo) {",
+          "    let valor = '';",
+          "    for (let i = 0; i < largo; i++) {",
+          "        valor += '0123456789abcdef'[Math.floor(Math.random() * 16)];",
+          "    }",
+          "    return valor;",
+          "};",
+          "const traceId = hex(32);",
+          "const parentId = hex(16);",
+          "pm.variables.set('traceparent', '00-' + traceId + '-' + parentId + '-01');",
+          "console.log('traceparent generado -> trace_id=' + traceId + ' parent_id=' + parentId);"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "console.log(pm.response.code + ' ' + pm.request.method + ' ' + pm.request.url);"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080/mitocode/api/v1/system/tracker-service" },
+    { "key": "traceparent", "value": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" },
+    { "key": "shipmentCode", "value": "11111111-2222-3333-4444-555555555555" },
+    { "key": "eventId", "value": "" },
+    { "key": "eventIdInexistente", "value": "00000000-0000-0000-0000-000000000000" },
+    { "key": "latitude", "value": "-12.0464" },
+    { "key": "longitude", "value": "-77.0428" },
+    { "key": "address", "value": "Lima, Peru" },
+    { "key": "oceanLatitude", "value": "-30.0" },
+    { "key": "oceanLongitude", "value": "-100.0" }
+  ],
+  "item": [
+    {
+      "name": "Tracker Events",
+      "item": [
+        {
+          "name": "Crear evento (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('devuelve el evento con la direccion resuelta', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.statusCode).to.eql(201);",
+                  "    pm.expect(body.data.id).to.be.a('string');",
+                  "    pm.expect(body.data.shipmentCode).to.eql(pm.variables.get('shipmentCode'));",
+                  "    pm.expect(body.data.formattedAddress).to.be.a('string');",
+                  "    pm.expect(body.data.occurredAt).to.be.a('string');",
+                  "});",
+                  "",
+                  "pm.test('no incluye los campos de paginacion', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.not.have.property('currentPage');",
+                  "    pm.expect(body).to.not.have.property('totalPages');",
+                  "    pm.expect(body).to.not.have.property('totalElements');",
+                  "});",
+                  "",
+                  "pm.test('incluye la cabecera Location', function () {",
+                  "    pm.expect(pm.response.headers.has('Location')).to.be.true;",
+                  "});",
+                  "",
+                  "// Encadena el id para los GET siguientes.",
+                  "pm.collectionVariables.set('eventId', pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"shipment_code\": \"{{shipmentCode}}\",\n  \"latitude\": {{latitude}},\n  \"longitude\": {{longitude}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/tracker-events",
+            "description": "Registra un evento de tracking: el servicio geocodifica las coordenadas y guarda el resultado en la tabla tracker_events.\n\nEs el request que hay que ejecutar primero: guarda el id creado en la variable `eventId`."
+          }
+        },
+        {
+          "name": "Consultar evento por id (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('devuelve el evento solicitado sin paginacion', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.statusCode).to.eql(200);",
+                  "    pm.expect(body.data.id).to.eql(pm.variables.get('eventId'));",
+                  "    pm.expect(body).to.not.have.property('currentPage');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "traceparent", "value": "{{traceparent}}" }
+            ],
+            "url": "{{baseUrl}}/tracker-events/{{eventId}}",
+            "description": "Consulta el evento creado. Requiere haber ejecutado antes \"Crear evento (201)\"."
+          }
+        },
+        {
+          "name": "Consultar evento inexistente (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 Not Found', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});",
+                  "",
+                  "pm.test('responde con ErrorResponseDto', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(404);",
+                  "    pm.expect(body.message).to.be.a('string');",
+                  "    pm.expect(body.errors).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "traceparent", "value": "{{traceparent}}" }
+            ],
+            "url": "{{baseUrl}}/tracker-events/{{eventIdInexistente}}",
+            "description": "Id valido en formato UUID que no existe en la base de datos."
+          }
+        },
+        {
+          "name": "Listar eventos por envio (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('devuelve la pagina de eventos del envio', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.statusCode).to.eql(200);",
+                  "    pm.expect(body.data).to.be.an('array');",
+                  "    pm.expect(body.currentPage).to.eql(1);",
+                  "    pm.expect(body.totalElements).to.be.at.least(1);",
+                  "    if (body.data.length > 0) {",
+                  "        pm.expect(body.data[0].shipmentCode).to.eql(pm.variables.get('shipmentCode'));",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "traceparent", "value": "{{traceparent}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tracker-events?shipmentCode={{shipmentCode}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["tracker-events"],
+              "query": [
+                { "key": "shipmentCode", "value": "{{shipmentCode}}" }
+              ]
+            },
+            "description": "Historial paginado de eventos del envio, del mas reciente al mas antiguo. Por defecto 10 elementos por pagina."
+          }
+        },
+        {
+          "name": "Listar todos los eventos (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('devuelve la pagina por defecto de 10 elementos', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.statusCode).to.eql(200);",
+                  "    pm.expect(body.data).to.be.an('array');",
+                  "    pm.expect(body.data.length).to.be.at.most(10);",
+                  "    pm.expect(body.currentPage).to.eql(1);",
+                  "    pm.expect(body.totalPages).to.be.at.least(1);",
+                  "    pm.expect(body.totalElements).to.be.at.least(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "traceparent", "value": "{{traceparent}}" }
+            ],
+            "url": "{{baseUrl}}/tracker-events",
+            "description": "Sin shipmentCode devuelve todos los registros de tracker_events, paginados. Por defecto 10 elementos por pagina."
+          }
+        },
+        {
+          "name": "Listar segunda pagina (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('devuelve la pagina solicitada', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.currentPage).to.eql(2);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "traceparent", "value": "{{traceparent}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tracker-events?page=2&size=5",
+              "host": ["{{baseUrl}}"],
+              "path": ["tracker-events"],
+              "query": [
+                { "key": "page", "value": "2" },
+                { "key": "size", "value": "5" }
+              ]
+            },
+            "description": "La paginacion es 1-based: page=2 con size=5 devuelve desde el sexto elemento."
+          }
+        },
+        {
+          "name": "Listar con size fuera de rango (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test('detalla el campo size', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.errors[0].field).to.eql('size');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "traceparent", "value": "{{traceparent}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tracker-events?size=101",
+              "host": ["{{baseUrl}}"],
+              "path": ["tracker-events"],
+              "query": [
+                { "key": "size", "value": "101" }
+              ]
+            },
+            "description": "El tamano de pagina maximo es 100."
+          }
+        },
+        {
+          "name": "Crear sin shipment_code (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test('detalla el campo shipmentCode', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.errors).to.have.lengthOf(1);",
+                  "    pm.expect(body.errors[0].field).to.eql('shipmentCode');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"latitude\": {{latitude}},\n  \"longitude\": {{longitude}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/tracker-events",
+            "description": "El campo shipment_code es obligatorio y debe ser un UUID valido (@NotBlank + @UUID)."
+          }
+        },
+        {
+          "name": "Crear con datos invalidos (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test('reporta los dos campos invalidos', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.errors).to.have.lengthOf(2);",
+                  "    const campos = body.errors.map(function (error) { return error.field; });",
+                  "    pm.expect(campos).to.include('shipmentCode');",
+                  "    pm.expect(campos).to.include('latitude');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"shipment_code\": \"no-es-un-uuid\",\n  \"latitude\": 120,\n  \"longitude\": {{longitude}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/tracker-events",
+            "description": "shipment_code no es un UUID y latitude esta fuera del rango [-90, 90]."
+          }
+        },
+        {
+          "name": "Crear en coordenadas sin direccion (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 Not Found', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});",
+                  "",
+                  "pm.test('indica que no hubo geocodificacion', function () {",
+                  "    pm.expect(pm.response.json().message).to.include('No geocoding result');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"shipment_code\": \"{{shipmentCode}}\",\n  \"latitude\": {{oceanLatitude}},\n  \"longitude\": {{oceanLongitude}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/tracker-events",
+            "description": "Coordenadas en medio del oceano: la geocodificacion inversa no devuelve direccion y el evento no se registra."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Geocoding",
+      "item": [
+        {
+          "name": "Buscar direccion (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('devuelve coordenadas y direccion legible', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.statusCode).to.eql(200);",
+                  "    pm.expect(body.data.latitude).to.be.a('number');",
+                  "    pm.expect(body.data.longitude).to.be.a('number');",
+                  "    pm.expect(body.data.displayName).to.be.a('string');",
+                  "    pm.expect(body).to.not.have.property('currentPage');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"address\": \"{{address}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/geocoding/search",
+            "description": "Geocodificacion directa: direccion a coordenadas."
+          }
+        },
+        {
+          "name": "Buscar direccion vacia (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"address\": \"   \"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/geocoding/search",
+            "description": "El campo address no puede venir vacio."
+          }
+        },
+        {
+          "name": "Geocodificacion inversa (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('devuelve la direccion resuelta', function () {",
+                  "    pm.expect(pm.response.json().data.displayName).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"latitude\": {{latitude}},\n  \"longitude\": {{longitude}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/geocoding/reverse",
+            "description": "Geocodificacion inversa: coordenadas a direccion."
+          }
+        },
+        {
+          "name": "Geocodificacion inversa en el oceano (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 Not Found', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"latitude\": {{oceanLatitude}},\n  \"longitude\": {{oceanLongitude}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/geocoding/reverse",
+            "description": "Coordenadas sin direccion asociada: el proveedor no devuelve resultado."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Trazabilidad (traceparent)",
+      "item": [
+        {
+          "name": "Sin header traceparent (400)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// El script de la coleccion ya agrego el header; se elimina para probar la validacion.",
+                  "pm.request.headers.remove('traceparent');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test('explica que falta el header', function () {",
+                  "    pm.expect(pm.response.json().message).to.include('traceparent');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "traceparent", "value": "{{traceparent}}" }
+            ],
+            "url": "{{baseUrl}}/tracker-events?shipmentCode={{shipmentCode}}",
+            "description": "El header traceparent es obligatorio en todas las rutas. Este request lo declara como los demas, pero su script de pre-request lo elimina antes de enviar, para comprobar el 400."
+          }
+        },
+        {
+          "name": "traceparent con mayusculas (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "traceparent", "value": "00-4BF92F3577B34DA6A3CE929D0E0E4736-00f067aa0ba902b7-01" }
+            ],
+            "url": "{{baseUrl}}/tracker-events?shipmentCode={{shipmentCode}}",
+            "description": "El estandar W3C exige hexadecimal en minusculas."
+          }
+        },
+        {
+          "name": "traceparent con trace-id en ceros (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "traceparent", "value": "00-00000000000000000000000000000000-00f067aa0ba902b7-01" }
+            ],
+            "url": "{{baseUrl}}/tracker-events?shipmentCode={{shipmentCode}}",
+            "description": "Un trace-id todo en ceros es invalido segun el estandar."
+          }
+        },
+        {
+          "name": "traceparent con version ff (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "traceparent", "value": "ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" }
+            ],
+            "url": "{{baseUrl}}/tracker-events?shipmentCode={{shipmentCode}}",
+            "description": "La version ff esta reservada por el estandar."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Servicio externo caido",
+      "item": [
+        {
+          "name": "Crear evento con Nominatim caido (502)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('502 Bad Gateway', function () {",
+                  "    pm.response.to.have.status(502);",
+                  "});",
+                  "",
+                  "pm.test('no reenvia el status del proveedor', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.status).to.eql(502);",
+                  "    pm.expect(body.message).to.include('nominatim');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "traceparent", "value": "{{traceparent}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"shipment_code\": \"{{shipmentCode}}\",\n  \"latitude\": {{latitude}},\n  \"longitude\": {{longitude}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/tracker-events",
+            "description": "Este request solo pasa si el servicio apunta a un Nominatim inalcanzable. Reiniciar con:\n\nNOMINATIM_URL=http://localhost:9999 ./mvnw quarkus:dev\n\nCon el servicio apuntando al Nominatim real, el resultado esperado es 201, no 502."
+          }
+        }
+      ]
+    }
+  ]
+}
