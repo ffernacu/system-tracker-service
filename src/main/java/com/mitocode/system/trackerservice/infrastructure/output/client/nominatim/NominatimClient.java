@@ -34,7 +34,7 @@ public interface NominatimClient {
      */
     @GET
     @Path("/search")
-    List<NominatimPlaceDto> search(
+    Uni<List<NominatimPlaceDto>> search(
             @QueryParam("q") String query,
             @QueryParam("format") String format,
             @QueryParam("limit") int limit,
@@ -51,7 +51,7 @@ public interface NominatimClient {
      */
     @GET
     @Path("/reverse")
-    NominatimPlaceDto reverse(
+    Uni<NominatimPlaceDto> reverse(
             @QueryParam("lat") double latitude,
             @QueryParam("lon") double longitude,
             @QueryParam("format") String format,

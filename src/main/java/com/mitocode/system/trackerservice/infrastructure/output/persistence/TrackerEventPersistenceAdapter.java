@@ -5,13 +5,13 @@ import com.mitocode.system.trackerservice.domain.model.TrackerEvent;
 import com.mitocode.system.trackerservice.domain.service.TrackerEventRepository;
 import com.mitocode.system.trackerservice.infrastructure.output.persistence.entity.TrackerEventEntity;
 import com.mitocode.system.trackerservice.infrastructure.output.persistence.repository.TrackerEventPanacheRepository;
-import io.quarkus.hibernate.orm.panache.PanacheQuery;
+import io.quarkus.hibernate.reactive.panache.PanacheQuery;
+import io.quarkus.hibernate.reactive.panache.common.WithSession;
+import io.quarkus.hibernate.reactive.panache.common.WithTransaction;
 import io.quarkus.panache.common.Page;
+import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.transaction.Transactional;
-
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -39,43 +39,57 @@ public class TrackerEventPersistenceAdapter implements TrackerEventRepository {
      * @return el evento persistido
      */
     @Override
-    @Transactional
-    public TrackerEvent save(TrackerEvent event) {
+    @WithTransaction
+    public Uni<TrackerEvent> save(TrackerEvent event) {
         TrackerEventEntity entity = toEntity(event);
-        repository.persist(entity);
-        return toDomain(entity);
+        return repository.persist(entity).map(TrackerEventPersistenceAdapter::toDomain);
     }
 
     @Override
-    public Optional<TrackerEvent> findById(UUID id) {
-        return repository.findByIdOptional(id).map(TrackerEventPersistenceAdapter::toDomain);
+    @WithSession
+    public Uni<Optional<TrackerEvent>> findById(UUID id) {
+        return repository.findById(id)
+                .map(trackerEventEntity -> Optional.ofNullable(trackerEventEntity)
+                        .map(TrackerEventPersistenceAdapter::toDomain));
     }
 
     @Override
-    public PageResult<TrackerEvent> findAll(int page, int size) {
+    @WithSession
+    public Uni<PageResult<TrackerEvent>> findAll(int page, int size) {
         return toPageResult(repository.findAllOrderedByOccurredAt(), page, size);
     }
 
     @Override
-    public PageResult<TrackerEvent> findByShipmentCode(UUID shipmentCode, int page, int size) {
+    @WithSession
+    public Uni<PageResult<TrackerEvent>> findByShipmentCode(UUID shipmentCode, int page, int size) {
         return toPageResult(repository.findByShipmentCode(shipmentCode), page, size);
     }
 
     /**
-     * Aplica la página a la consulta y arma el resultado de dominio.
+     * chain: Convierte de forma asíncrona una consulta de Panache en un resultado paginado del dominio.
+     * <p>
+     * Utiliza {@code chain} para ejecutar de manera secuencial y no bloqueante la
+     * obtención de los registros y el cálculo del total, unificándolos en un solo objeto.
+     * </p>
      *
-     * @param query consulta sin paginar
-     * @param page  página solicitada (1-based)
-     * @param size  tamaño de página
-     * @return la página de eventos con su total
+     * @param query Consulta base sin paginar.
+     * @param page  Número de página solicitada (1-based).
+     * @param size  Límite de elementos por página.
+     * @return Un {@link Uni} con la lista de dominio y la metadata de paginación.
      */
-    private static PageResult<TrackerEvent> toPageResult(PanacheQuery<TrackerEventEntity> query, int page, int size) {
+    private static Uni<PageResult<TrackerEvent>> toPageResult(PanacheQuery<TrackerEventEntity> query, int page, int size) {
         // Page.of es 0-based, de ahí el page - 1.
         PanacheQuery<TrackerEventEntity> paged = query.page(Page.of(page - 1, size));
-        List<TrackerEvent> content = paged.list().stream()
-                .map(TrackerEventPersistenceAdapter::toDomain)
-                .toList();
-        return new PageResult<>(content, page, size, paged.count());
+
+        return paged
+                .list()
+                .chain(content -> paged.count().map(total -> new PageResult<>(
+                                content.stream().map(TrackerEventPersistenceAdapter::toDomain).toList(),
+                                page,
+                                size,
+                                total
+                        ))
+                );
     }
 
     /**

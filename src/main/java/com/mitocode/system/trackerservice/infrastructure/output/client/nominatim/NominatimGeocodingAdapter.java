@@ -3,15 +3,14 @@ package com.mitocode.system.trackerservice.infrastructure.output.client.nominati
 import com.mitocode.system.trackerservice.domain.model.GeoLocation;
 import com.mitocode.system.trackerservice.domain.service.GeocodingService;
 import com.mitocode.system.trackerservice.infrastructure.exception.ExternalServiceException;
+import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
 import java.net.SocketTimeoutException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeoutException;
@@ -44,47 +43,14 @@ public class NominatimGeocodingAdapter implements GeocodingService {
      * @return la mejor coincidencia o vacío si no hay resultados
      */
     @Override
-    public Optional<GeoLocation> search(String address) {
-
+    public Uni<Optional<GeoLocation>> search(String address) {
         if (address == null || address.isBlank()) {
-            return Optional.empty();
+            return Uni.createFrom().item(Optional.empty());
         }
 
-        List<NominatimPlaceDto> results = call("search", () -> client.search(address, NominatimClient.FORMAT_JSONV2, 1, 1));
-        if (results == null && results.isEmpty()){
-            return Optional.empty();
-        }
-        try{
-            return Optional.of(results.get(0).toDomain());
-        }
-        catch (NumberFormatException e)
-        {
-            log.warn("Nomination returned unparseable coordinates for address {}", address);
-            return Optional.empty();
-        }
+        return call("search", () -> client.search(address, NominatimClient.FORMAT_JSONV2, 1, 1))
+                .map(results -> firstLocation(results, address));
     }
-
-    @Override
-    public List<GeoLocation> searchAll(String address, int limit) {
-        if (address == null || address.isBlank()) {
-            return List.of();
-        }
-        List<NominatimPlaceDto> results = call("search",
-                () -> client.search(address, NominatimClient.FORMAT_JSONV2, Math.max(1, limit), 1));
-        if (results == null || results.isEmpty()) {
-            return List.of();
-        }
-        List<GeoLocation> locations = new ArrayList<>();
-        for (NominatimPlaceDto dto : results) {
-            try {
-                locations.add(dto.toDomain());
-            } catch (NumberFormatException e) {
-                log.warn("Nominatim returned unparseable coordinates for address '{}'", address);
-            }
-        }
-        return locations;
-    }
-
 
     /**
      * Geocodificación inversa: coordenadas → dirección.
@@ -94,18 +60,9 @@ public class NominatimGeocodingAdapter implements GeocodingService {
      * @return la ubicación encontrada o vacío si no hay resultados
      */
     @Override
-    public Optional<GeoLocation> reverse(double latitude, double longitude) {
-        NominatimPlaceDto result = call("reverse",
-                () -> client.reverse(latitude, longitude, NominatimClient.FORMAT_JSONV2, 1));
-        if (result == null || result.latitude() == null || result.longitude() == null) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.of(result.toDomain());
-        } catch (NumberFormatException e) {
-            log.warn("Nominatim returned unparseable coordinates for lat={} lon={}", latitude, longitude);
-            return Optional.empty();
-        }
+    public Uni<Optional<GeoLocation>> reverse(double latitude, double longitude) {
+        return call("reverse", () -> client.reverse(latitude, longitude, NominatimClient.FORMAT_JSONV2, 1))
+                .map(result -> toLocation(result, latitude, longitude));
     }
 
     private Optional<GeoLocation> firstLocation(List<NominatimPlaceDto> results, String address) {
@@ -142,20 +99,9 @@ public class NominatimGeocodingAdapter implements GeocodingService {
      * @return la respuesta del proveedor
      * @throws ExternalServiceException si el proveedor responde con error o no responde
      */
-    private <T> T call(String operation, Supplier<T> call) {
-        try {
-            return call.get();
-        } catch (WebApplicationException e) {
-            int upstreamStatus = e.getResponse() == null ? 0 : e.getResponse().getStatus();
-            log.warn("Nominatim {} failed with upstream status {}", operation, upstreamStatus);
-            throw new ExternalServiceException(SERVICE_NAME, upstreamStatus, false,
-                    "Nominatim " + operation + " call failed", e);
-        } catch (ProcessingException e) {
-            boolean timeout = isTimeout(e);
-            log.warn("Nominatim {} call failed: {}", operation, e.getMessage());
-            throw new ExternalServiceException(SERVICE_NAME, 0, timeout,
-                    "Nominatim " + operation + " call failed", e);
-        }
+    private <T> Uni<T> call(String operation, Supplier<Uni<T>> call) {
+        return call.get()
+                .onFailure().transform(failure -> toExternalServiceException(operation, failure));
     }
 
     /**

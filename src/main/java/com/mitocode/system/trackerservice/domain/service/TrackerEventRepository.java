@@ -2,6 +2,7 @@ package com.mitocode.system.trackerservice.domain.service;
 
 import com.mitocode.system.trackerservice.domain.model.PageResult;
 import com.mitocode.system.trackerservice.domain.model.TrackerEvent;
+import io.smallrye.mutiny.Uni;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -19,7 +20,7 @@ public interface TrackerEventRepository {
      * @param event evento a guardar
      * @return el evento persistido
      */
-    TrackerEvent save(TrackerEvent event);
+    Uni<TrackerEvent> save(TrackerEvent event);
 
     /**
      * Busca un evento por su identificador.
@@ -27,7 +28,7 @@ public interface TrackerEventRepository {
      * @param id identificador del evento
      * @return el evento encontrado o vacío si no existe
      */
-    Optional<TrackerEvent> findById(UUID id);
+    Uni<Optional<TrackerEvent>> findById(UUID id);
 
     /**
      * Recupera todos los eventos, del más reciente al más antiguo.
@@ -36,7 +37,7 @@ public interface TrackerEventRepository {
      * @param size tamaño de página
      * @return la página de eventos
      */
-    PageResult<TrackerEvent> findAll(int page, int size);
+    Uni<PageResult<TrackerEvent>> findAll(int page, int size);
 
     /**
      * Recupera el historial de eventos de un envío, del más reciente al más antiguo.
@@ -46,5 +47,5 @@ public interface TrackerEventRepository {
      * @param size         tamaño de página
      * @return la página de eventos del envío
      */
-    PageResult<TrackerEvent> findByShipmentCode(UUID shipmentCode, int page, int size);
+    Uni<PageResult<TrackerEvent>> findByShipmentCode(UUID shipmentCode, int page, int size);
 }

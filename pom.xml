@@ -71,10 +71,17 @@
             <artifactId>quarkus-opentelemetry</artifactId>
         </dependency>
 
-        <!-- Hibernate ORM con Panache: persistencia relacional (JPA) con repositorios simplificados. -->
+        <!-- Hibernate Reactive con Panache: persistencia no bloqueante sobre un
+             cliente SQL reactivo, con repositorios simplificados. -->
         <dependency>
             <groupId>io.quarkus</groupId>
-            <artifactId>quarkus-hibernate-orm-panache</artifactId>
+            <artifactId>quarkus-hibernate-reactive-panache</artifactId>
+        </dependency>
+
+        <!-- Cliente SQL reactivo de PostgreSQL: el que usa Hibernate Reactive. -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-reactive-pg-client</artifactId>
         </dependency>
 
         <!-- Driver JDBC de PostgreSQL: permite a Hibernate conectarse a PostgreSQL. -->

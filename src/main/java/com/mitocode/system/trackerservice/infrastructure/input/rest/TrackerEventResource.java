@@ -4,6 +4,7 @@ import com.mitocode.system.trackerservice.application.TrackerEventUseCase;
 import com.mitocode.system.trackerservice.domain.dto.GenericResponseDto;
 import com.mitocode.system.trackerservice.domain.dto.TrackerEventDto;
 import com.mitocode.system.trackerservice.domain.dto.TrackerEventResponseDto;
+import io.smallrye.mutiny.Uni;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -13,7 +14,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
-import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
@@ -47,21 +47,16 @@ public class TrackerEventResource {
      *         404 si no se pudo resolver la dirección de las coordenadas
      */
     @POST
-    public Response register(
+    public Uni<Response> register(
             @Valid @NotNull(message = "Request body must not be empty") TrackerEventDto request) {
 
         UUID shipmentCode = UUID.fromString(request.shipmentCode());
 
-        GenericResponseDto<TrackerEventResponseDto> response = trackerEventUseCase
-                .register(shipmentCode, request.latitude(), request.longitude())
-                .orElseThrow(() -> new NotFoundException(
+        return trackerEventUseCase.register(shipmentCode, request.latitude(), request.longitude())
+                .map(optional -> optional.orElseThrow(() -> new NotFoundException(
                         "No geocoding result found for latitude=" + request.latitude()
-                                + ", longitude=" + request.longitude()));
-
-        return Response.status(response.statusCode())
-                .location(URI.create("/tracker-events/" + response.data().id()))
-                .entity(response)
-                .build();
+                                + ", longitude=" + request.longitude())))
+                .map(TrackerEventResource::toResponse);
 
     }
 
@@ -73,16 +68,16 @@ public class TrackerEventResource {
      */
     @GET
     @Path("/{id}")
-    public Response findById(
+    public Uni<Response> findById(
             // Se usa el nombre completo de la anotación porque java.util.UUID ya está importado.
             @PathParam("id")
             @org.hibernate.validator.constraints.UUID(message = "Path parameter 'id' must be a valid UUID") String id) {
 
-        GenericResponseDto<TrackerEventResponseDto> response = trackerEventUseCase
+        return trackerEventUseCase
                 .findById(UUID.fromString(id))
-                .orElseThrow(() -> new NotFoundException("Tracker event not found: " + id));
-
-        return Response.status(response.statusCode()).entity(response).build();
+                .map(optional -> optional.orElseThrow(
+                        () -> new NotFoundException("Tracker event not found: " + id))
+                ).map(TrackerEventResource::toResponse);
 
     }
 
@@ -96,7 +91,7 @@ public class TrackerEventResource {
      * @return 200 con la página de eventos; 400 si el UUID o la paginación no son válidos
      */
     @GET
-    public Response findAll(
+    public Uni<Response> findAll(
             @QueryParam("shipmentCode")
             @org.hibernate.validator.constraints.UUID(message = "Query parameter 'shipmentCode' must be a valid UUID")
             String shipmentCode,
@@ -112,12 +107,12 @@ public class TrackerEventResource {
             @Max(value = 10, message = "Query parameter 'size' must be less than or equal to 100")
             int size) {
 
-        GenericResponseDto<List<TrackerEventResponseDto>> response =
+        Uni<GenericResponseDto<List<TrackerEventResponseDto>>> response =
                 shipmentCode == null || shipmentCode.isBlank()
                         ? trackerEventUseCase.findAll(page, size)
                         : trackerEventUseCase.findByShipmentCode(UUID.fromString(shipmentCode), page, size);
 
-        return Response.status(response.statusCode()).entity(response).build();
+        return response.map(TrackerEventResource::toResponse);
     }
 
     /**

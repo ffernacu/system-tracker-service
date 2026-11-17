@@ -1,8 +1,9 @@
 package com.mitocode.system.trackerservice.infrastructure.output.persistence.repository;
 
 import com.mitocode.system.trackerservice.infrastructure.output.persistence.entity.TrackerEventEntity;
-import io.quarkus.hibernate.orm.panache.PanacheQuery;
-import io.quarkus.hibernate.orm.panache.PanacheRepositoryBase;
+
+import io.quarkus.hibernate.reactive.panache.PanacheQuery;
+import io.quarkus.hibernate.reactive.panache.PanacheRepositoryBase;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.UUID;

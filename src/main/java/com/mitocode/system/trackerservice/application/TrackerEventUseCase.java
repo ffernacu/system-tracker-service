@@ -7,6 +7,7 @@ import com.mitocode.system.trackerservice.domain.model.PageResult;
 import com.mitocode.system.trackerservice.domain.model.TrackerEvent;
 import com.mitocode.system.trackerservice.domain.service.GeocodingService;
 import com.mitocode.system.trackerservice.domain.service.TrackerEventRepository;
+import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
@@ -50,30 +51,17 @@ public class TrackerEventUseCase {
      * @param longitude    longitud en grados decimales (WGS84)
      * @return el evento registrado, o vacío si no se pudo resolver la dirección
      */
-    public Optional<GenericResponseDto<TrackerEventResponseDto>> register(UUID shipmentCode,
-                                                                         double latitude,
-                                                                         double longitude) {
-        // La llamada HTTP a Nominatim ocurre fuera de la transacción de escritura.
-        Optional<GeoLocation> location = geocodingService.reverse(latitude, longitude);
-        if (location.isEmpty()) {
-            return Optional.empty();
-        }
-        GeoLocation geocoded = location.get();
+    public Uni<Optional<GenericResponseDto<TrackerEventResponseDto>>> register(UUID shipmentCode,
+                                                                               double latitude,
+                                                                               double longitude) {
 
-        TrackerEvent event = new TrackerEvent(
-                UUID.randomUUID(),
-                shipmentCode,
-                latitude,
-                longitude,
-                geocoded.displayName(),
-                geocoded.street(),
-                geocoded.city(),
-                geocoded.postalCode(),
-                geocoded.country(),
-                OffsetDateTime.now(ZoneOffset.UTC));
+        return geocodingService
+                .reverse(latitude,longitude)
+                .chain(location -> location
+                        .map(geocoded -> persist(shipmentCode, latitude, longitude, geocoded))
+                        .orElseGet(() -> Uni.createFrom().item(Optional.empty()))
 
-        TrackerEvent saved = trackerEventRepository.save(event);
-        return Optional.of(GenericResponseDto.of(HTTP_CREATED, TrackerEventResponseDto.from(saved)));
+                );
     }
 
     /**
@@ -82,10 +70,12 @@ public class TrackerEventUseCase {
      * @param id identificador del evento
      * @return el evento encontrado o vacío si no existe
      */
-    public Optional<GenericResponseDto<TrackerEventResponseDto>> findById(UUID id) {
-        return trackerEventRepository.findById(id)
-                .map(TrackerEventResponseDto::from)
-                .map(dto -> GenericResponseDto.of(HTTP_OK, dto));
+    public Uni<Optional<GenericResponseDto<TrackerEventResponseDto>>> findById(UUID id) {
+        return trackerEventRepository
+                .findById(id)
+                .map(optional -> optional.map(TrackerEventResponseDto::from)
+                        .map(dto -> GenericResponseDto.of(HTTP_OK, dto))
+                );
     }
 
     /**
@@ -95,8 +85,10 @@ public class TrackerEventUseCase {
      * @param size tamaño de página
      * @return la página de eventos
      */
-    public GenericResponseDto<List<TrackerEventResponseDto>> findAll(int page, int size) {
-        return toPagedResponse(trackerEventRepository.findAll(page, size));
+    public Uni<GenericResponseDto<List<TrackerEventResponseDto>>> findAll(int page, int size) {
+        return trackerEventRepository
+                .findAll(page, size)
+                .map(TrackerEventUseCase::toPagedResponse);
     }
 
     /**
@@ -107,10 +99,11 @@ public class TrackerEventUseCase {
      * @param size         tamaño de página
      * @return la página de eventos del envío
      */
-    public GenericResponseDto<List<TrackerEventResponseDto>> findByShipmentCode(UUID shipmentCode,
+    public Uni<GenericResponseDto<List<TrackerEventResponseDto>>> findByShipmentCode(UUID shipmentCode,
                                                                                int page,
                                                                                int size) {
-        return toPagedResponse(trackerEventRepository.findByShipmentCode(shipmentCode, page, size));
+        return trackerEventRepository.findByShipmentCode(shipmentCode, page, size)
+                .map(TrackerEventUseCase::toPagedResponse);
     }
 
     /**
@@ -124,5 +117,34 @@ public class TrackerEventUseCase {
                 .map(TrackerEventResponseDto::from)
                 .toList();
         return GenericResponseDto.paged(HTTP_OK, data, result.page(), result.totalPages(), result.totalElements());
+    }
+
+    /**
+     * Arma y persiste el evento a partir de la ubicación ya resuelta.
+     *
+     * @param shipmentCode código del envío asociado
+     * @param latitude     latitud reportada
+     * @param longitude    longitud reportada
+     * @param geocoded     ubicación resuelta por geocodificación inversa
+     * @return un {@link Uni} con el evento persistido y su response
+     */
+    private Uni<Optional<GenericResponseDto<TrackerEventResponseDto>>> persist(UUID shipmentCode,
+                                                                               double latitude,
+                                                                               double longitude,
+                                                                               GeoLocation geocoded) {
+        TrackerEvent event = new TrackerEvent(
+                UUID.randomUUID(),
+                shipmentCode,
+                latitude,
+                longitude,
+                geocoded.displayName(),
+                geocoded.street(),
+                geocoded.city(),
+                geocoded.postalCode(),
+                geocoded.country(),
+                OffsetDateTime.now(ZoneOffset.UTC));
+
+        return trackerEventRepository.save(event)
+                .map(saved -> Optional.of(GenericResponseDto.of(HTTP_CREATED, TrackerEventResponseDto.from(saved))));
     }
 }

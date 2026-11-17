@@ -3,8 +3,7 @@ package com.mitocode.system.trackerservice.domain.service;
 
 
 import com.mitocode.system.trackerservice.domain.model.GeoLocation;
-
-import java.util.List;
+import io.smallrye.mutiny.Uni;
 import java.util.Optional;
 
 /**
@@ -20,17 +19,7 @@ public interface GeocodingService {
      * @param address dirección o lugar a buscar; si es vacío devuelve {@code Optional.empty()}
      * @return la mejor coincidencia o vacío si no hay resultados
      */
-    Optional<GeoLocation> search(String address);
-
-    /**
-     * Geocodificación directa devolviendo varias coincidencias, para poder
-     * desambiguar entre lugares con el mismo nombre.
-     *
-     * @param address dirección o lugar a buscar
-     * @param limit   número máximo de coincidencias
-     * @return lista de coincidencias (vacía si no hay resultados)
-     */
-    List<GeoLocation> searchAll(String address, int limit);
+    Uni<Optional<GeoLocation>> search(String address);
 
     /**
      * Geocodificación inversa: coordenadas → dirección o descripción del lugar.
@@ -39,5 +28,5 @@ public interface GeocodingService {
      * @param longitude longitud en grados decimales (WGS84)
      * @return la ubicación encontrada o vacío si no hay resultados
      */
-    Optional<GeoLocation> reverse(double latitude, double longitude);
+    Uni<Optional<GeoLocation>> reverse(double latitude, double longitude);
 }
