@@ -1,6 +1,7 @@
 package com.mitocode.system.trackerservice.infrastructure.output.persistence;
 
 import com.mitocode.system.trackerservice.domain.model.PageResult;
+import com.mitocode.system.trackerservice.domain.model.ShipmentSnapshot;
 import com.mitocode.system.trackerservice.domain.model.TrackerEvent;
 import com.mitocode.system.trackerservice.domain.service.TrackerEventRepository;
 import com.mitocode.system.trackerservice.infrastructure.output.persistence.entity.TrackerEventEntity;
@@ -63,6 +64,29 @@ public class TrackerEventPersistenceAdapter implements TrackerEventRepository {
     @WithSession
     public Uni<PageResult<TrackerEvent>> findByShipmentCode(UUID shipmentCode, int page, int size) {
         return toPageResult(repository.findByShipmentCode(shipmentCode), page, size);
+    }
+
+    /**
+     * Arma la fotografía del envío dentro de una única sesión: el total, el primer
+     * evento y el último. Las tres consultas se encadenan (no se combinan con
+     * {@code Uni.combine()}) porque comparten la misma sesión/transacción.
+     */
+    @Override
+    @WithSession
+    public Uni<ShipmentSnapshot> findRouteSnapshot(UUID shipmentCode) {
+
+        PanacheQuery<TrackerEventEntity> ascending = repository.findByShipmentCodeOrderedAsc(shipmentCode);
+
+        return ascending.count()
+                .chain(total -> ascending.firstResult()
+                        .chain(first -> repository.findByShipmentCode(shipmentCode).firstResult()
+                                .map(last -> new ShipmentSnapshot(
+                                        shipmentCode,
+                                        total,
+                                        Optional.ofNullable(first).map(TrackerEventPersistenceAdapter::toDomain),
+                                        Optional.ofNullable(last).map(TrackerEventPersistenceAdapter::toDomain)
+                                ))
+                        ));
     }
 
     /**

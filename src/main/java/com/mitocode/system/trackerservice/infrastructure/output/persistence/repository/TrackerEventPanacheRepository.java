@@ -5,7 +5,6 @@ import com.mitocode.system.trackerservice.infrastructure.output.persistence.enti
 import io.quarkus.hibernate.reactive.panache.PanacheQuery;
 import io.quarkus.hibernate.reactive.panache.PanacheRepositoryBase;
 import jakarta.enterprise.context.ApplicationScoped;
-
 import java.util.UUID;
 
 /**
@@ -37,5 +36,16 @@ public class TrackerEventPanacheRepository implements PanacheRepositoryBase<Trac
     public PanacheQuery<TrackerEventEntity> findByShipmentCode(UUID shipmentCode) {
         // Parámetro posicional (?1) para evitar inyección de SQL.
         return find("shipmentCode = ?1 order by occurredAt desc", shipmentCode);
+    }
+
+    /**
+     * Eventos de un envío, del más antiguo al más reciente. Se usa para obtener el
+     * primer evento del envío sin traer toda la lista.
+     *
+     * @param shipmentCode código del envío
+     * @return consulta sin paginar, ordenada ascendente
+     */
+    public PanacheQuery<TrackerEventEntity> findByShipmentCodeOrderedAsc(UUID shipmentCode) {
+        return find("shipmentCode = ?1 order by occurredAt asc", shipmentCode);
     }
 }

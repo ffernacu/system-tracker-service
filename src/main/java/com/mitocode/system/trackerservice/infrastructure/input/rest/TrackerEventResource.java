@@ -1,5 +1,6 @@
 package com.mitocode.system.trackerservice.infrastructure.input.rest;
 
+import com.mitocode.system.trackerservice.application.RouteSummaryUseCase;
 import com.mitocode.system.trackerservice.application.TrackerEventUseCase;
 import com.mitocode.system.trackerservice.domain.dto.GenericResponseDto;
 import com.mitocode.system.trackerservice.domain.dto.TrackerEventDto;
@@ -33,9 +34,12 @@ public class TrackerEventResource {
 
     private final TrackerEventUseCase trackerEventUseCase;
 
+    private final RouteSummaryUseCase routeSummaryUseCase;
+
     @Inject
-    public TrackerEventResource(TrackerEventUseCase trackerEventUseCase) {
+    public TrackerEventResource(TrackerEventUseCase trackerEventUseCase, RouteSummaryUseCase routeSummaryUseCase) {
         this.trackerEventUseCase = trackerEventUseCase;
+        this.routeSummaryUseCase = routeSummaryUseCase;
     }
 
     /**
@@ -113,6 +117,28 @@ public class TrackerEventResource {
                         : trackerEventUseCase.findByShipmentCode(UUID.fromString(shipmentCode), page, size);
 
         return response.map(TrackerEventResource::toResponse);
+    }
+
+
+    /**
+     * Resumen de ruta de un envío: origen, destino, distancia y total de eventos.
+     * Las dos geocodificaciones (origen y destino) se resuelven en paralelo; si
+     * alguna falla, el resumen se devuelve marcado como {@code degraded} en lugar
+     * de fallar por completo.
+     *
+     * @param shipmentCode código del envío en formato UUID
+     * @return 200 con el resumen; 400 si el UUID no es válido; 404 si el envío no
+     *         tiene eventos
+     */
+    @GET
+    @Path("/{shipmentCode}/route-summary")
+    public Uni<Response> routeSummary(
+            @PathParam("shipmentCode")
+            @org.hibernate.validator.constraints.UUID(message = "Path parameter 'shipmentCode' must be a valid UUID")
+            String shipmentCode) {
+
+        return routeSummaryUseCase.summarize(UUID.fromString(shipmentCode))
+                .map(TrackerEventResource::toResponse);
     }
 
     /**

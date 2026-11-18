@@ -1,6 +1,7 @@
 package com.mitocode.system.trackerservice.domain.service;
 
 import com.mitocode.system.trackerservice.domain.model.PageResult;
+import com.mitocode.system.trackerservice.domain.model.ShipmentSnapshot;
 import com.mitocode.system.trackerservice.domain.model.TrackerEvent;
 import io.smallrye.mutiny.Uni;
 
@@ -48,4 +49,14 @@ public interface TrackerEventRepository {
      * @return la página de eventos del envío
      */
     Uni<PageResult<TrackerEvent>> findByShipmentCode(UUID shipmentCode, int page, int size);
+
+    /**
+     * Fotografía de un envío para armar su resumen de ruta: total de eventos y
+     * primer/último evento. Es una lectura de un solo método (una sola sesión)
+     * para no tener que combinar varias llamadas reactivas a base de datos.
+     *
+     * @param shipmentCode código del envío
+     * @return la fotografía del envío
+     */
+    Uni<ShipmentSnapshot> findRouteSnapshot(UUID shipmentCode);
 }
