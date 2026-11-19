@@ -1,0 +1,90 @@
+# ---------------------------------------------------------------------------
+# Levanta PostgreSQL y el microservicio, construyendo la imagen desde los
+# Dockerfiles de docker/.
+#
+# Uso (desde esta carpeta):
+#   docker compose --profile jvm up -d --build       # JVM   -> localhost:8080
+#   docker compose --profile native up -d --build    # nativo -> localhost:8081
+#   docker compose down                              # baja los contenedores
+#   docker compose down -v                           # ademas borra la data
+#
+# Los valores se pueden sobreescribir con un archivo .env o variables de entorno.
+# ---------------------------------------------------------------------------
+name: system-tracker-service
+
+services:
+
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${DB_NAME:-tracker-service-db}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    # postgres:18 declara el volumen en /var/lib/postgresql (su PGDATA apunta a
+    # /var/lib/postgresql/18/docker). Montarlo en /var/lib/postgresql/data, la
+    # ruta clasica, NO persistiria la data.
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Flyway corre al arrancar la app: sin esperar a que la base acepte
+      # conexiones, la aplicacion muere al iniciar.
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-tracker-service-db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    # Para entrar con DBeaver o pgAdmin, descomentar. Evitar 5432 y 5433: el host
+    # ya los tiene ocupados (5433 lo toma Dev Services al correr quarkus:dev).
+    # ports:
+    #   - "5434:5432"
+
+  app-jvm:
+    profiles: [jvm]
+    image: system-tracker-service:jvm
+    build:
+      # El contexto es la raiz del modulo, que es lo que esperan los Dockerfiles.
+      context: ..
+      dockerfile: docker/Dockerfile.jvm
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Estas son las claves que application.properties espera en el perfil prod.
+      # El hostname es el nombre del servicio: dentro de la red de compose,
+      # localhost no llega a la base.
+      # DB_URL es la via JDBC (la que usa Flyway); DB_REACTIVE_URL, la reactiva
+      # (la que usa la aplicacion): mismo datasource, dos esquemas de URL.
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-tracker-service-db}
+      DB_REACTIVE_URL: postgresql://postgres:5432/${DB_NAME:-tracker-service-db}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      NOMINATIM_URL: ${NOMINATIM_URL:-https://nominatim.openstreetmap.org}
+      # En prod el exporter OTLP esta activo; sin collector el log se llena de
+      # errores de exportacion.
+      QUARKUS_OTEL_TRACES_EXPORTER: none
+    ports:
+      - "${JVM_HOST_PORT:-8080}:8080"
+    restart: unless-stopped
+
+  app-native:
+    profiles: [native]
+    image: system-tracker-service:native
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.native-community
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-tracker-service-db}
+      DB_REACTIVE_URL: postgresql://postgres:5432/${DB_NAME:-tracker-service-db}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      NOMINATIM_URL: ${NOMINATIM_URL:-https://nominatim.openstreetmap.org}
+      QUARKUS_OTEL_TRACES_EXPORTER: none
+    ports:
+      - "${NATIVE_HOST_PORT:-8081}:8080"
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
