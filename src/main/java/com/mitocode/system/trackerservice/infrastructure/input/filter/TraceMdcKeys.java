@@ -1,4 +1,4 @@
-package com.mitocode.system.trackerservice.infrastructure.filter;
+package com.mitocode.system.trackerservice.infrastructure.input.filter;
 
 /**
  * Claves del MDC usadas para la trazabilidad. Se centralizan aquí para que el

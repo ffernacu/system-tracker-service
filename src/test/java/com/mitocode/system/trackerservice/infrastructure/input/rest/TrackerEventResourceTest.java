@@ -3,7 +3,7 @@ package com.mitocode.system.trackerservice.infrastructure.input.rest;
 import com.mitocode.system.trackerservice.domain.model.TrackerEvent;
 import com.mitocode.system.trackerservice.domain.service.GeocodingService;
 import com.mitocode.system.trackerservice.domain.service.TrackerEventRepository;
-import com.mitocode.system.trackerservice.infrastructure.exception.ExternalServiceException;
+import com.mitocode.system.trackerservice.infrastructure.output.client.exception.ExternalServiceException;
 import com.mitocode.system.trackerservice.support.BasePersistenceTest;
 import com.mitocode.system.trackerservice.support.TestFixtures;
 import com.mitocode.system.trackerservice.support.TestHttp;

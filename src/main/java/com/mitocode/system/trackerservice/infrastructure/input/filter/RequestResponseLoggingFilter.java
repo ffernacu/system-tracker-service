@@ -1,4 +1,4 @@
-package com.mitocode.system.trackerservice.infrastructure.filter;
+package com.mitocode.system.trackerservice.infrastructure.input.filter;
 
 import com.mitocode.system.trackerservice.application.RequestContext;
 import com.mitocode.system.trackerservice.domain.dto.ErrorResponseDto;
@@ -26,7 +26,7 @@ import java.util.Optional;
  * OpenTelemetry, de modo que coinciden con la traza exportada; el
  * {@code parent_id} es el del header recibido.
  */
-@PreMatching
+@PreMatching // Ese código corre justo al entrar la petición HTTP, antes de llegar al recurso REST
 @Priority(Priorities.USER - 100)
 @Provider
 @Slf4j
@@ -63,6 +63,7 @@ public class RequestResponseLoggingFilter implements ContainerRequestFilter, Con
         Traceparent traceparent = parsed.get();
         SpanContext spanContext = Span.current().getSpanContext();
         String traceId = spanContext.isValid() ? spanContext.getTraceId() : traceparent.traceId();
+        //el spanId se crea de forma automática por el SDK de OpenTelemetry
         String spanId = spanContext.isValid() ? spanContext.getSpanId() : traceparent.parentId();
 
         String rootPath = rootPath(request);

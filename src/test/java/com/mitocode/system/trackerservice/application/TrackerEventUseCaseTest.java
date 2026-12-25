@@ -7,6 +7,7 @@ import com.mitocode.system.trackerservice.domain.model.PageResult;
 import com.mitocode.system.trackerservice.domain.model.TrackerEvent;
 import com.mitocode.system.trackerservice.domain.service.GeocodingService;
 import com.mitocode.system.trackerservice.domain.service.TrackerEventRepository;
+import com.mitocode.system.trackerservice.domain.service.TrackerMetrics;
 import com.mitocode.system.trackerservice.support.TestFixtures;
 import io.smallrye.mutiny.Uni;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,9 +46,12 @@ class TrackerEventUseCaseTest {
 
     private TrackerEventUseCase useCase;
 
+    @Mock
+    private TrackerMetrics metrics;
+
     @BeforeEach
     void setUp() {
-        useCase = new TrackerEventUseCase(geocodingService, trackerEventRepository);
+        useCase = new TrackerEventUseCase(geocodingService, trackerEventRepository, metrics);
     }
 
     @Test
@@ -84,6 +88,8 @@ class TrackerEventUseCaseTest {
         assertEquals(LATITUDE, persisted.latitude(), 0.0);
         assertEquals(LONGITUDE, persisted.longitude(), 0.0);
         assertEquals(location.displayName(), persisted.formattedAddress());
+
+        verify(metrics).eventRegistered();
     }
 
     @Test
@@ -97,6 +103,7 @@ class TrackerEventUseCaseTest {
                 .isEmpty());
 
         verify(trackerEventRepository, never()).save(any(TrackerEvent.class));
+        verify(metrics).eventRegistrationFailed(TrackerMetrics.REASON_GEOCODING_NOT_FOUND);
     }
 
     @Test
@@ -110,6 +117,7 @@ class TrackerEventUseCaseTest {
                         .await().indefinitely());
 
         verifyNoInteractions(trackerEventRepository);
+        verify(metrics).eventRegistrationFailed(TrackerMetrics.REASON_ERROR);
     }
 
     @Test

@@ -2,7 +2,8 @@ package com.mitocode.system.trackerservice.infrastructure.output.client.nominati
 
 import com.mitocode.system.trackerservice.domain.model.GeoLocation;
 import com.mitocode.system.trackerservice.domain.service.GeocodingService;
-import com.mitocode.system.trackerservice.infrastructure.exception.ExternalServiceException;
+import com.mitocode.system.trackerservice.domain.service.TrackerMetrics;
+import com.mitocode.system.trackerservice.infrastructure.output.client.exception.ExternalServiceException;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -11,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 
 import java.net.SocketTimeoutException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeoutException;
@@ -30,10 +32,13 @@ public class NominatimGeocodingAdapter implements GeocodingService {
 
     private final NominatimClient client;
 
+    private final TrackerMetrics metrics;
+
     // @RestClient es el qualifier CDI que distingue el cliente REST generado de otros beans.
     @Inject
-    public NominatimGeocodingAdapter(@RestClient NominatimClient client) {
+    public NominatimGeocodingAdapter(@RestClient NominatimClient client, TrackerMetrics metrics) {
         this.client = client;
+        this.metrics = metrics;
     }
 
     /**
@@ -48,8 +53,10 @@ public class NominatimGeocodingAdapter implements GeocodingService {
             return Uni.createFrom().item(Optional.empty());
         }
 
-        return call("search", () -> client.search(address, NominatimClient.FORMAT_JSONV2, 1, 1))
-                .map(results -> firstLocation(results, address));
+        return instrumented(TrackerMetrics.OPERATION_SEARCH,
+                () -> call("search",() -> client.search(address, NominatimClient.FORMAT_JSONV2, 1, 1))
+                        .map(results -> firstLocation(results, address))
+        );
     }
 
     /**
@@ -132,5 +139,35 @@ public class NominatimGeocodingAdapter implements GeocodingService {
             }
         }
         return false;
+    }
+
+    /**
+     * Mide la llamada y registra su resultado. El cronómetro arranca dentro de
+     * {@code deferred} porque {@link Uni} es lazy: si se arrancara al ensamblar,
+     * se mediría el tiempo de construcción de la cadena y no el de la llamada.
+     * Cada reintento de {@code RouteSummaryUseCase} vuelve a suscribirse y, por
+     * tanto, se mide como una llamada independiente.
+     */
+    private Uni<Optional<GeoLocation>> instrumented(
+            String operation, Supplier<Uni<Optional<GeoLocation>>> operationCall) {
+
+        return Uni.createFrom().deferred(() -> {
+            long startNanos = System.nanoTime();
+            return operationCall.get()
+                    .onItemOrFailure().invoke((result, failure) ->
+                            metrics.geocodingCompleted(operation, outcome(result, failure),
+                                    Duration.ofNanos(System.nanoTime() - startNanos)));
+        });
+    }
+
+    private static String outcome(Optional<GeoLocation> result, Throwable failure) {
+        if (failure != null) {
+            return failure instanceof ExternalServiceException external && external.isTimeout()
+                    ? TrackerMetrics.OUTCOME_TIMEOUT
+                    : TrackerMetrics.OUTCOME_ERROR;
+        }
+        return result != null && result.isPresent()
+                ? TrackerMetrics.OUTCOME_FOUND
+                : TrackerMetrics.OUTCOME_NOT_FOUND;
     }
 }

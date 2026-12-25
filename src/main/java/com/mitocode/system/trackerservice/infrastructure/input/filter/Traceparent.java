@@ -1,4 +1,4 @@
-package com.mitocode.system.trackerservice.infrastructure.filter;
+package com.mitocode.system.trackerservice.infrastructure.input.filter;
 
 import java.util.Optional;
 import java.util.regex.Matcher;

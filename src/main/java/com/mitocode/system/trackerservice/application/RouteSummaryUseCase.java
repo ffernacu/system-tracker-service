@@ -8,6 +8,7 @@ import com.mitocode.system.trackerservice.domain.model.ShipmentSnapshot;
 import com.mitocode.system.trackerservice.domain.model.TrackerEvent;
 import com.mitocode.system.trackerservice.domain.service.GeocodingService;
 import com.mitocode.system.trackerservice.domain.service.TrackerEventRepository;
+import com.mitocode.system.trackerservice.domain.service.TrackerMetrics;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.NotFoundException;
@@ -51,10 +52,12 @@ public class RouteSummaryUseCase {
 
     private final GeocodingService geocodingService;
     private final TrackerEventRepository trackerEventRepository;
+    private final TrackerMetrics metrics;
 
-    public RouteSummaryUseCase(GeocodingService geocodingService, TrackerEventRepository trackerEventRepository) {
+    public RouteSummaryUseCase(GeocodingService geocodingService, TrackerEventRepository trackerEventRepository, TrackerMetrics metrics) {
         this.geocodingService = geocodingService;
         this.trackerEventRepository = trackerEventRepository;
+        this.metrics = metrics;
     }
 
     /**
@@ -88,6 +91,9 @@ public class RouteSummaryUseCase {
                 .with((resolvedOrigin, resolvedDestination) ->
                         RouteSummary.of(snapshot, resolvedOrigin, resolvedDestination)
                 )
+                // Se registra solo cuando el resumen existe: un 404 por envío
+                // sin eventos no cuenta como resumen degradado.
+                .invoke(summary -> metrics.routeSummaryCompleted(summary.degraded(), summary.distanceKm()))
                 .map(RouteSummaryDto::from)
                 .map(dto -> GenericResponseDto.of(HTTP_OK, dto));
     }

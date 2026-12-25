@@ -4,6 +4,7 @@ import com.mitocode.system.trackerservice.domain.model.PageResult;
 import com.mitocode.system.trackerservice.domain.model.ShipmentSnapshot;
 import com.mitocode.system.trackerservice.domain.model.TrackerEvent;
 import com.mitocode.system.trackerservice.domain.service.TrackerEventRepository;
+import com.mitocode.system.trackerservice.domain.service.TrackerMetrics;
 import com.mitocode.system.trackerservice.infrastructure.output.persistence.entity.TrackerEventEntity;
 import com.mitocode.system.trackerservice.infrastructure.output.persistence.repository.TrackerEventPanacheRepository;
 import io.quarkus.hibernate.reactive.panache.PanacheQuery;
@@ -13,8 +14,11 @@ import io.quarkus.panache.common.Page;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+
+import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Adaptador de salida (infrastructure.output.persistence) que implementa el
@@ -24,11 +28,20 @@ import java.util.UUID;
 @ApplicationScoped
 public class TrackerEventPersistenceAdapter implements TrackerEventRepository {
 
+    private static final String OP_SAVE = "save";
+    private static final String OP_FIND_BY_ID = "find_by_id";
+    private static final String OP_FIND_ALL = "find_all";
+    private static final String OP_FIND_BY_SHIPMENT = "find_by_shipment";
+    private static final String OP_ROUTE_SNAPSHOT = "route_snapshot";
+
     private final TrackerEventPanacheRepository repository;
 
+    private final TrackerMetrics metrics;
+
     @Inject
-    public TrackerEventPersistenceAdapter(TrackerEventPanacheRepository repository) {
+    public TrackerEventPersistenceAdapter(TrackerEventPanacheRepository repository, TrackerMetrics metrics) {
         this.repository = repository;
+        this.metrics = metrics;
     }
 
     /**
@@ -42,28 +55,35 @@ public class TrackerEventPersistenceAdapter implements TrackerEventRepository {
     @Override
     @WithTransaction
     public Uni<TrackerEvent> save(TrackerEvent event) {
-        TrackerEventEntity entity = toEntity(event);
-        return repository.persist(entity).map(TrackerEventPersistenceAdapter::toDomain);
+
+        return timed(OP_SAVE, () -> {
+            TrackerEventEntity entity = toEntity(event);
+            return repository.persist(entity).map(entity1 -> toDomain(entity1));
+        });
+
     }
 
-    @Override
     @WithSession
+    @Override
     public Uni<Optional<TrackerEvent>> findById(UUID id) {
-        return repository.findById(id)
-                .map(trackerEventEntity -> Optional.ofNullable(trackerEventEntity)
-                        .map(TrackerEventPersistenceAdapter::toDomain));
+
+        // En Panache reactivo findById emite null cuando no existe: se envuelve en Optional.
+        return timed(OP_FIND_BY_ID, () -> repository.findById(id)
+                .map(entity -> Optional.ofNullable(entity).map(entity1 -> toDomain(entity1))));
+
     }
 
-    @Override
     @WithSession
+    @Override
     public Uni<PageResult<TrackerEvent>> findAll(int page, int size) {
-        return toPageResult(repository.findAllOrderedByOccurredAt(), page, size);
+
+        return timed(OP_FIND_ALL, () -> toPageResult(repository.findAllOrderedByOccurredAt(), page, size));
     }
 
-    @Override
     @WithSession
+    @Override
     public Uni<PageResult<TrackerEvent>> findByShipmentCode(UUID shipmentCode, int page, int size) {
-        return toPageResult(repository.findByShipmentCode(shipmentCode), page, size);
+        return timed(OP_FIND_BY_SHIPMENT, () -> toPageResult(repository.findByShipmentCode(shipmentCode), page, size));
     }
 
     /**
@@ -101,7 +121,7 @@ public class TrackerEventPersistenceAdapter implements TrackerEventRepository {
      * @param size  Límite de elementos por página.
      * @return Un {@link Uni} con la lista de dominio y la metadata de paginación.
      */
-    private static Uni<PageResult<TrackerEvent>> toPageResult(PanacheQuery<TrackerEventEntity> query, int page, int size) {
+    private static  Uni<PageResult<TrackerEvent>> toPageResult(PanacheQuery<TrackerEventEntity> query, int page, int size) {
         // Page.of es 0-based, de ahí el page - 1.
         PanacheQuery<TrackerEventEntity> paged = query.page(Page.of(page - 1, size));
 
@@ -155,5 +175,23 @@ public class TrackerEventPersistenceAdapter implements TrackerEventRepository {
                 entity.getPostalCode(),
                 entity.getCountry(),
                 entity.getOccurredAt());
+    }
+
+    /**
+     * Mide la operación desde que se suscribe hasta que emite o falla. El
+     * cronómetro arranca dentro de {@code deferred} porque {@link Uni} es lazy;
+     * si se arrancara al ensamblar se mediría la construcción de la cadena.
+     * <p>
+     * La medición no incluye el commit de {@code @WithTransaction}: el
+     * interceptor cierra la transacción después de que el {@link Uni} emite.
+     */
+    private <T> Uni<T> timed(String operation, Supplier<Uni<T>> operationCall) {
+        return Uni.createFrom().deferred(() -> {
+            long startNanos = System.nanoTime();
+            return operationCall.get()
+                    .onItemOrFailure().invoke((result, failure) ->
+                            metrics.persistenceOperationCompleted(operation, failure == null,
+                                    Duration.ofNanos(System.nanoTime() - startNanos)));
+        });
     }
 }

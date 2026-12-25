@@ -1,4 +1,4 @@
-package com.mitocode.system.trackerservice.infrastructure.exception;
+package com.mitocode.system.trackerservice.infrastructure.input.exception;
 
 import com.mitocode.system.trackerservice.domain.dto.ErrorResponseDto;
 import jakarta.ws.rs.WebApplicationException;

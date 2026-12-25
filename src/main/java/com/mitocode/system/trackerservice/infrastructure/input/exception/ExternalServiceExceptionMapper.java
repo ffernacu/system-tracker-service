@@ -1,6 +1,7 @@
-package com.mitocode.system.trackerservice.infrastructure.exception;
+package com.mitocode.system.trackerservice.infrastructure.input.exception;
 
 import com.mitocode.system.trackerservice.domain.dto.ErrorResponseDto;
+import com.mitocode.system.trackerservice.infrastructure.output.client.exception.ExternalServiceException;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;

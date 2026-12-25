@@ -64,13 +64,6 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- OpenTelemetry: genera los spans de cada peticion y propaga el header
-      traceparent (W3C) hacia los servicios externos. -->
-        <dependency>
-            <groupId>io.quarkus</groupId>
-            <artifactId>quarkus-opentelemetry</artifactId>
-        </dependency>
-
         <!-- Hibernate Reactive con Panache: persistencia no bloqueante sobre un
              cliente SQL reactivo, con repositorios simplificados. -->
         <dependency>
@@ -101,6 +94,29 @@
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+
+        <!-- OpenTelemetry: genera los spans de cada peticion y propaga el header
+traceparent (W3C) hacia los servicios externos. -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-opentelemetry</artifactId>
+        </dependency>
+
+        <!-- Micrometer: recoge métricas de la aplicación con el registry de Prometheus.
+            Expone el api en /q/metrics y, a través de los binders, instrumenta HTTP,
+            JVM, Netty, Vert.x, REST Client y los canales de Reactive Messaging. -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-micrometer-registry-prometheus</artifactId>
+        </dependency>
+
+        <!-- SmallRye Health: /q/health/{live,ready,started}. Además registra los
+             checks de las extensiones presentes (datasource reactivo, Agroal,
+             Kafka) y permite declarar checks propios. -->
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-smallrye-health</artifactId>
         </dependency>
 
         <dependency>
@@ -141,6 +157,32 @@
                 <version>${compiler-plugin.version}</version>
                 <configuration>
                     <parameters>true</parameters>
+                    <!-- Lombok debe declararse como annotation processor explícito: desde JDK 23+
+     javac ya no descubre procesadores en el classpath (el build nativo usa JDK 25). -->
+                    <!--
+                        Lombok no genera nada en runtime. Cuando compilas, un procesador de anotaciones se engancha
+                        al AST de javac y escribe getPostalCode() en el .class.
+                        Si javac no invoca el procesador, @Getter es un comentario glorificado:
+                        la clase compila sin getters y el adapter falla con cannot find symbol.
+                    -->
+                    <!--
+                       - El Dockerfile.native-community compila con quay.io/quarkus/ubi9-quarkus-mandrel-builder-image:jdk-25 → JDK 25.
+                       - Desde JDK 23 javac ya no ejecuta procesadores de anotaciones por defecto (-proc:none implícito)
+                         salvo que se declaren explícitamente.
+                       - El pom.xml de system-tracker-service sólo tiene <parameters>true</parameters> en
+                         maven-compiler-plugin: Lombok sólo estaba en el classpath (provided), que es justo el caso
+                         que dejó de funcionar.
+                       - El Dockerfile.jvm usa maven:3.9.9-eclipse-temurin-21 → JDK 21, donde el descubrimiento
+                         automático sigue activo (sólo emite un aviso). Por eso JVM compila y nativo no.
+                         La compilación jvm local también corre con JDK 21 (Eclipse Adoptium jdk-21.0.8.9), así que localmente tampoco lo ves.
+                    -->
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <version>${lombok.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
                 </configuration>
             </plugin>
             <plugin>

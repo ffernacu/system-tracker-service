@@ -1,4 +1,4 @@
-package com.mitocode.system.trackerservice.infrastructure.exception;
+package com.mitocode.system.trackerservice.infrastructure.output.client.exception;
 
 /**
  * Error al comunicarse con un servicio externo. Se lanza desde los adaptadores

@@ -7,6 +7,7 @@ import com.mitocode.system.trackerservice.domain.model.PageResult;
 import com.mitocode.system.trackerservice.domain.model.TrackerEvent;
 import com.mitocode.system.trackerservice.domain.service.GeocodingService;
 import com.mitocode.system.trackerservice.domain.service.TrackerEventRepository;
+import com.mitocode.system.trackerservice.domain.service.TrackerMetrics;
 import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -34,12 +35,14 @@ public class TrackerEventUseCase {
 
     private final GeocodingService geocodingService;
     private final TrackerEventRepository trackerEventRepository;
+    private final TrackerMetrics metrics;
 
     @Inject
     public TrackerEventUseCase(GeocodingService geocodingService,
-                               TrackerEventRepository trackerEventRepository) {
+                               TrackerEventRepository trackerEventRepository, TrackerMetrics metrics) {
         this.geocodingService = geocodingService;
         this.trackerEventRepository = trackerEventRepository;
+        this.metrics = metrics;
     }
 
     /**
@@ -61,7 +64,18 @@ public class TrackerEventUseCase {
                         .map(geocoded -> persist(shipmentCode, latitude, longitude, geocoded))
                         .orElseGet(() -> Uni.createFrom().item(Optional.empty()))
 
-                );
+                )
+                // Los tags se mantienen acotados: el resultado del registro y
+                // como mucho, una causa genérica. Nunca el shipment code.
+                .onItem().invoke(optional -> {
+                    if (optional.isPresent()) {
+                        metrics.eventRegistered();
+                    } else {
+                        metrics.eventRegistrationFailed(TrackerMetrics.REASON_GEOCODING_NOT_FOUND);
+                    }
+                })
+                .onFailure().invoke(failure ->
+                        metrics.eventRegistrationFailed(TrackerMetrics.REASON_ERROR));
     }
 
     /**

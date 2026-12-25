@@ -56,4 +56,15 @@ public interface NominatimClient {
             @QueryParam("lon") double longitude,
             @QueryParam("format") String format,
             @QueryParam("addressdetails") int addressDetails);
+
+
+    /**
+     * Estado del proveedor. Se usa desde el health check para verificar que el
+     * servicio de geocodificación responde.
+     *
+     * @return el estado reportado por Nominatim
+     */
+    @GET
+    @Path("/status")
+    Uni<NominatimStatusDto> status();
 }
